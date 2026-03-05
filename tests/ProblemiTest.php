@@ -12,8 +12,23 @@ require_once __DIR__ . '/ApiTestCase.php';
 
 class ProblemiTest extends ApiTestCase
 {
-    private static string $csrfToken = '';
+
     private static ?Client $adminClient = null;
+
+    private static function extractCsrf(\Psr\Http\Message\ResponseInterface $response): void
+    {
+        $headerToken = $response->getHeaderLine('X-CSRF-Token');
+        if ($headerToken) {
+            self::$csrfToken = $headerToken;
+            return;
+        }
+        $body = (string) $response->getBody();
+        $response->getBody()->rewind();
+        $data = json_decode($body, true);
+        if (isset($data['csrf_token'])) {
+            self::$csrfToken = $data['csrf_token'];
+        }
+    }
 
     public static function setUpBeforeClass(): void
     {
@@ -70,6 +85,7 @@ class ProblemiTest extends ApiTestCase
                 ],
             ],
         ]);
+        self::extractCsrf($response);
         $this->assertEquals(201, $response->getStatusCode());
 
         // Check problems
@@ -91,13 +107,14 @@ class ProblemiTest extends ApiTestCase
     public function testP03ArticoloDisattivatoConGiacenza(): void
     {
         // Deactivate Maglia Test (has stock)
-        self::$adminClient->put('/api/articoli.php?id=1', [
+        $response = self::$adminClient->put('/api/articoli.php?id=1', [
             'json' => [
                 'csrf_token' => self::$csrfToken,
                 'attivo' => 0,
                 'force' => true,
             ],
         ]);
+        self::extractCsrf($response);
 
         $response = self::$adminClient->get('/api/problemi.php');
         $data = json_decode($response->getBody(), true);
@@ -110,12 +127,13 @@ class ProblemiTest extends ApiTestCase
         $this->assertTrue($found, 'Deactivated article with stock should be reported');
 
         // Reactivate
-        self::$adminClient->put('/api/articoli.php?id=1', [
+        $response = self::$adminClient->put('/api/articoli.php?id=1', [
             'json' => [
                 'csrf_token' => self::$csrfToken,
                 'attivo' => 1,
             ],
         ]);
+        self::extractCsrf($response);
     }
 
     /**
@@ -124,7 +142,7 @@ class ProblemiTest extends ApiTestCase
     public function testP04PrezzMancante(): void
     {
         // Add stock to Articolo Senza Prezzo
-        self::$adminClient->post('/api/movimenti.php', [
+        $response = self::$adminClient->post('/api/movimenti.php', [
             'json' => [
                 'csrf_token' => self::$csrfToken,
                 'tipo' => 'entrata',
@@ -134,6 +152,7 @@ class ProblemiTest extends ApiTestCase
                 ],
             ],
         ]);
+        self::extractCsrf($response);
 
         $response = self::$adminClient->get('/api/problemi.php');
         $data = json_decode($response->getBody(), true);
@@ -152,7 +171,7 @@ class ProblemiTest extends ApiTestCase
     public function testP05ProblemaRisolto(): void
     {
         // Fix the negative stock from P02 by adding 2 to Maglia XS
-        self::$adminClient->post('/api/movimenti.php', [
+        $response = self::$adminClient->post('/api/movimenti.php', [
             'json' => [
                 'csrf_token' => self::$csrfToken,
                 'tipo' => 'entrata',
@@ -162,6 +181,7 @@ class ProblemiTest extends ApiTestCase
                 ],
             ],
         ]);
+        self::extractCsrf($response);
 
         $response = self::$adminClient->get('/api/problemi.php');
         $data = json_decode($response->getBody(), true);

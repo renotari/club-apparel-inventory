@@ -190,6 +190,8 @@ class AuthTest extends ApiTestCase
             ],
         ]);
         $this->assertEquals(200, $response->getStatusCode());
+        $loginBody = json_decode($response->getBody(), true);
+        $csrfToken = $loginBody['csrf_token'];
 
         // Verify session is active
         $response = $client->get('/api/auth.php');
@@ -197,7 +199,7 @@ class AuthTest extends ApiTestCase
 
         // Logout
         $response = $client->post('/api/auth.php', [
-            'json' => ['action' => 'logout'],
+            'json' => ['action' => 'logout', 'csrf_token' => $csrfToken],
         ]);
         $this->assertEquals(200, $response->getStatusCode());
 

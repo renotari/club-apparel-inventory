@@ -41,11 +41,13 @@ try {
     echo json_encode([
         'success' => true,
         'varianti_aggiornate' => count($totali),
+        'csrf_token' => $newCsrfToken,
     ]);
     exit;
 } catch (\Exception $e) {
     $pdo->rollBack();
     http_response_code(500);
-    echo json_encode(['error' => 'Errore ricalcolo: ' . $e->getMessage()]);
+    error_log('ricalcola_giacenze.php: ' . $e->getMessage());
+    echo json_encode(['error' => 'Errore ricalcolo giacenze']);
     exit;
 }

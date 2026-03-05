@@ -12,7 +12,7 @@ require_once __DIR__ . '/ApiTestCase.php';
 
 class MovimentiTest extends ApiTestCase
 {
-    private static string $csrfToken = '';
+
     private static ?Client $adminClient = null;
     private static ?CookieJar $adminJar = null;
 
@@ -39,22 +39,43 @@ class MovimentiTest extends ApiTestCase
         self::$csrfToken = $body['csrf_token'];
     }
 
+    private function updateCsrf(\Psr\Http\Message\ResponseInterface $response): void
+    {
+        $headerToken = $response->getHeaderLine('X-CSRF-Token');
+        if ($headerToken) {
+            self::$csrfToken = $headerToken;
+            return;
+        }
+        $body = (string) $response->getBody();
+        $response->getBody()->rewind();
+        $data = json_decode($body, true);
+        if (isset($data['csrf_token'])) {
+            self::$csrfToken = $data['csrf_token'];
+        }
+    }
+
     private function post(string $uri, array $data): \Psr\Http\Message\ResponseInterface
     {
         $data['csrf_token'] = self::$csrfToken;
-        return self::$adminClient->post($uri, ['json' => $data]);
+        $response = self::$adminClient->post($uri, ['json' => $data]);
+        $this->updateCsrf($response);
+        return $response;
     }
 
     private function put(string $uri, array $data): \Psr\Http\Message\ResponseInterface
     {
         $data['csrf_token'] = self::$csrfToken;
-        return self::$adminClient->put($uri, ['json' => $data]);
+        $response = self::$adminClient->put($uri, ['json' => $data]);
+        $this->updateCsrf($response);
+        return $response;
     }
 
     private function delete(string $uri, array $data = []): \Psr\Http\Message\ResponseInterface
     {
         $data['csrf_token'] = self::$csrfToken;
-        return self::$adminClient->delete($uri, ['json' => $data]);
+        $response = self::$adminClient->delete($uri, ['json' => $data]);
+        $this->updateCsrf($response);
+        return $response;
     }
 
     private function get(string $uri, array $query = []): \Psr\Http\Message\ResponseInterface

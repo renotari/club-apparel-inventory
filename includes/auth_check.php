@@ -15,6 +15,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
 
 // Session configuration
 $isTest = getenv('APP_ENV') === 'test';
@@ -65,10 +66,14 @@ if (isset($requiredRole) && !$auth->hasRole($requiredRole)) {
 
 // CSRF validation for mutating requests
 $method = $_SERVER['REQUEST_METHOD'];
+$newCsrfToken = null;
 if (in_array($method, ['POST', 'PUT', 'DELETE'])) {
-    if (!csrf_validate()) {
+    $newCsrfToken = csrf_validate();
+    if ($newCsrfToken === false) {
         http_response_code(403);
         echo json_encode(['error' => 'CSRF token mancante o non valido']);
         exit;
     }
+    // Send rotated token via header so it's always available, even on error responses
+    header('X-CSRF-Token: ' . $newCsrfToken);
 }

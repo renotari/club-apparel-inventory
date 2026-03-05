@@ -22,6 +22,7 @@ if ($method === 'GET') {
     $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
     foreach ($users as &$u) {
         $u['role'] = ((int)$u['roles_mask'] & \Delight\Auth\Role::ADMIN) ? 'admin' : 'magazziniere';
+        unset($u['roles_mask']);
     }
     unset($u);
     echo json_encode(['utenti' => $users]);
@@ -47,7 +48,7 @@ if ($method === 'POST') {
             $auth->admin()->addRoleForUserById($userId, \Delight\Auth\Role::ADMIN);
         }
         http_response_code(201);
-        echo json_encode(['success' => true, 'user_id' => $userId]);
+        echo json_encode(['success' => true, 'user_id' => $userId, 'csrf_token' => $newCsrfToken]);
         exit;
     } catch (\Delight\Auth\DuplicateUsernameException $e) {
         http_response_code(422);
@@ -55,7 +56,8 @@ if ($method === 'POST') {
         exit;
     } catch (\Exception $e) {
         http_response_code(500);
-        echo json_encode(['error' => 'Errore creazione utente: ' . $e->getMessage()]);
+        error_log('utenti.php: ' . $e->getMessage());
+        echo json_encode(['error' => 'Errore creazione utente']);
         exit;
     }
 }
@@ -84,11 +86,12 @@ if ($method === 'PUT') {
             }
         }
 
-        echo json_encode(['success' => true]);
+        echo json_encode(['success' => true, 'csrf_token' => $newCsrfToken]);
         exit;
     } catch (\Exception $e) {
         http_response_code(500);
-        echo json_encode(['error' => 'Errore modifica utente: ' . $e->getMessage()]);
+        error_log('utenti.php: ' . $e->getMessage());
+        echo json_encode(['error' => 'Errore modifica utente']);
         exit;
     }
 }
@@ -109,11 +112,12 @@ if ($method === 'DELETE') {
     // Deactivate (ban) the user
     try {
         $pdo->prepare("UPDATE users SET status = 1 WHERE id = ?")->execute([$id]);
-        echo json_encode(['success' => true]);
+        echo json_encode(['success' => true, 'csrf_token' => $newCsrfToken]);
         exit;
     } catch (\Exception $e) {
         http_response_code(500);
-        echo json_encode(['error' => 'Errore disattivazione: ' . $e->getMessage()]);
+        error_log('utenti.php: ' . $e->getMessage());
+        echo json_encode(['error' => 'Errore disattivazione utente']);
         exit;
     }
 }

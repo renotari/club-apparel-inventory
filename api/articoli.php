@@ -172,13 +172,15 @@ if ($method === 'POST') {
             'articolo_id' => $articoloId,
             'varianti_generate' => count($taglie),
             'gruppo_taglie_id' => $gruppoTaglieId,
+            'csrf_token' => $newCsrfToken,
         ]);
         exit;
 
     } catch (\Exception $e) {
         $pdo->rollBack();
         http_response_code(500);
-        echo json_encode(['error' => 'Errore interno: ' . $e->getMessage()]);
+        error_log('articoli.php: ' . $e->getMessage());
+        echo json_encode(['error' => 'Errore interno del server']);
         exit;
     }
 }
@@ -307,13 +309,14 @@ if ($method === 'PUT') {
         }
 
         $pdo->commit();
-        echo json_encode(['success' => true]);
+        echo json_encode(['success' => true, 'csrf_token' => $newCsrfToken]);
         exit;
 
     } catch (\Exception $e) {
         $pdo->rollBack();
         http_response_code(500);
-        echo json_encode(['error' => 'Errore interno: ' . $e->getMessage()]);
+        error_log('articoli.php: ' . $e->getMessage());
+        echo json_encode(['error' => 'Errore interno del server']);
         exit;
     }
 }
@@ -330,7 +333,7 @@ if ($method === 'DELETE') {
     }
 
     $pdo->prepare("UPDATE articoli SET attivo = 0 WHERE id = ?")->execute([$id]);
-    echo json_encode(['success' => true]);
+    echo json_encode(['success' => true, 'csrf_token' => $newCsrfToken]);
     exit;
 }
 

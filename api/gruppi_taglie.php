@@ -87,12 +87,14 @@ if ($method === 'POST') {
                 'success' => true,
                 'taglia_id' => $tagliaId,
                 'varianti_create' => count($articoli),
+                'csrf_token' => $newCsrfToken,
             ]);
             exit;
         } catch (\Exception $e) {
             $pdo->rollBack();
             http_response_code(500);
-            echo json_encode(['error' => 'Errore interno: ' . $e->getMessage()]);
+            error_log('gruppi_taglie.php: ' . $e->getMessage());
+            echo json_encode(['error' => 'Errore interno del server']);
             exit;
         }
     }
@@ -111,7 +113,7 @@ if ($method === 'POST') {
     $stmt = $pdo->prepare("INSERT INTO gruppi_taglie (nome, tipo, descrizione) VALUES (?, ?, ?)");
     $stmt->execute([$nome, $tipo, $descrizione]);
     http_response_code(201);
-    echo json_encode(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+    echo json_encode(['success' => true, 'id' => (int)$pdo->lastInsertId(), 'csrf_token' => $newCsrfToken]);
     exit;
 }
 
@@ -134,7 +136,7 @@ if ($method === 'PUT') {
     if ($updates) {
         $pdo->prepare("UPDATE gruppi_taglie SET " . implode(', ', $updates) . " WHERE id = :id")->execute($params);
     }
-    echo json_encode(['success' => true]);
+    echo json_encode(['success' => true, 'csrf_token' => $newCsrfToken]);
     exit;
 }
 
@@ -154,7 +156,7 @@ if ($method === 'DELETE') {
     }
     $pdo->prepare("DELETE FROM taglie WHERE gruppo_id = ?")->execute([$id]);
     $pdo->prepare("DELETE FROM gruppi_taglie WHERE id = ?")->execute([$id]);
-    echo json_encode(['success' => true]);
+    echo json_encode(['success' => true, 'csrf_token' => $newCsrfToken]);
     exit;
 }
 

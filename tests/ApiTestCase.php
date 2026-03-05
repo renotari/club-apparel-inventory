@@ -11,6 +11,7 @@ class ApiTestCase extends TestCase
     protected static Client $http;
     protected static CookieJar $cookieJar;
     protected static string $baseUrl;
+    protected static string $csrfToken = '';
     public static function setUpBeforeClass(): void
     {
         // Reset DB before each test class for clean state
@@ -42,7 +43,8 @@ class ApiTestCase extends TestCase
             "Login failed for $username: " . $response->getBody());
 
         $body = json_decode($response->getBody(), true);
-        return $body['csrf_token'] ?? '';
+        self::$csrfToken = $body['csrf_token'] ?? '';
+        return self::$csrfToken;
     }
 
     /**
@@ -51,8 +53,9 @@ class ApiTestCase extends TestCase
     protected function logout(): void
     {
         self::$http->post('/api/auth.php', [
-            'json' => ['action' => 'logout'],
+            'json' => ['action' => 'logout', 'csrf_token' => self::$csrfToken],
         ]);
+        self::$csrfToken = '';
     }
 
     /**
@@ -76,14 +79,33 @@ class ApiTestCase extends TestCase
     }
 
     /**
+     * Extract and store rotated CSRF token from response body.
+     */
+    protected function updateCsrfFromResponse(\Psr\Http\Message\ResponseInterface $response): void
+    {
+        // Prefer header (always present), fallback to body
+        $headerToken = $response->getHeaderLine('X-CSRF-Token');
+        if ($headerToken) {
+            self::$csrfToken = $headerToken;
+            return;
+        }
+        $body = (string) $response->getBody();
+        $response->getBody()->rewind();
+        $data = json_decode($body, true);
+        if (isset($data['csrf_token'])) {
+            self::$csrfToken = $data['csrf_token'];
+        }
+    }
+
+    /**
      * Helper: perform POST request with JSON body and CSRF token.
      */
     protected function apiPost(string $uri, array $data, string $csrfToken = ''): \Psr\Http\Message\ResponseInterface
     {
-        if ($csrfToken) {
-            $data['csrf_token'] = $csrfToken;
-        }
-        return self::$http->post($uri, ['json' => $data]);
+        $data['csrf_token'] = $csrfToken ?: self::$csrfToken;
+        $response = self::$http->post($uri, ['json' => $data]);
+        $this->updateCsrfFromResponse($response);
+        return $response;
     }
 
     /**
@@ -91,10 +113,10 @@ class ApiTestCase extends TestCase
      */
     protected function apiPut(string $uri, array $data, string $csrfToken = ''): \Psr\Http\Message\ResponseInterface
     {
-        if ($csrfToken) {
-            $data['csrf_token'] = $csrfToken;
-        }
-        return self::$http->put($uri, ['json' => $data]);
+        $data['csrf_token'] = $csrfToken ?: self::$csrfToken;
+        $response = self::$http->put($uri, ['json' => $data]);
+        $this->updateCsrfFromResponse($response);
+        return $response;
     }
 
     /**
@@ -102,10 +124,10 @@ class ApiTestCase extends TestCase
      */
     protected function apiDelete(string $uri, array $data = [], string $csrfToken = ''): \Psr\Http\Message\ResponseInterface
     {
-        if ($csrfToken) {
-            $data['csrf_token'] = $csrfToken;
-        }
-        return self::$http->delete($uri, ['json' => $data]);
+        $data['csrf_token'] = $csrfToken ?: self::$csrfToken;
+        $response = self::$http->delete($uri, ['json' => $data]);
+        $this->updateCsrfFromResponse($response);
+        return $response;
     }
 
     /**

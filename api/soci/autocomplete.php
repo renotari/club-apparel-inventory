@@ -27,7 +27,8 @@ $stmt = $pdo->prepare(
      WHERE socio LIKE :q AND socio IS NOT NULL AND socio != ''
      ORDER BY socio LIMIT 20"
 );
-$stmt->execute([':q' => "%$q%"]);
+$escapedQ = str_replace(['%', '_'], ['\\%', '\\_'], $q);
+$stmt->execute([':q' => "%$escapedQ%"]);
 $soci = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
 echo json_encode(['soci' => $soci]);

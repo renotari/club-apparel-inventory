@@ -13,8 +13,23 @@ require_once __DIR__ . '/ApiTestCase.php';
 
 class ExportTest extends ApiTestCase
 {
-    private static string $csrfToken = '';
+
     private static ?Client $adminClient = null;
+
+    private static function extractCsrf(\Psr\Http\Message\ResponseInterface $response): void
+    {
+        $headerToken = $response->getHeaderLine('X-CSRF-Token');
+        if ($headerToken) {
+            self::$csrfToken = $headerToken;
+            return;
+        }
+        $body = (string) $response->getBody();
+        $response->getBody()->rewind();
+        $data = json_decode($body, true);
+        if (isset($data['csrf_token'])) {
+            self::$csrfToken = $data['csrf_token'];
+        }
+    }
 
     public static function setUpBeforeClass(): void
     {
@@ -38,7 +53,7 @@ class ExportTest extends ApiTestCase
         self::$csrfToken = $body['csrf_token'];
 
         // Create some movements so sheet 2 has data
-        self::$adminClient->post('/api/movimenti.php', [
+        $response = self::$adminClient->post('/api/movimenti.php', [
             'json' => [
                 'csrf_token' => self::$csrfToken,
                 'tipo' => 'entrata',
@@ -48,7 +63,9 @@ class ExportTest extends ApiTestCase
                 ],
             ],
         ]);
-        self::$adminClient->post('/api/movimenti.php', [
+        self::extractCsrf($response);
+
+        $response = self::$adminClient->post('/api/movimenti.php', [
             'json' => [
                 'csrf_token' => self::$csrfToken,
                 'tipo' => 'uscita',
@@ -59,9 +76,10 @@ class ExportTest extends ApiTestCase
                 ],
             ],
         ]);
+        self::extractCsrf($response);
 
         // Add stock to Articolo Senza Prezzo for X03
-        self::$adminClient->post('/api/movimenti.php', [
+        $response = self::$adminClient->post('/api/movimenti.php', [
             'json' => [
                 'csrf_token' => self::$csrfToken,
                 'tipo' => 'entrata',
@@ -71,6 +89,7 @@ class ExportTest extends ApiTestCase
                 ],
             ],
         ]);
+        self::extractCsrf($response);
     }
 
     private function downloadExcel(?int $anno = null): string
@@ -194,13 +213,14 @@ class ExportTest extends ApiTestCase
     public function testX05CatalogoIncludeDisattivati(): void
     {
         // Deactivate one article first
-        self::$adminClient->put('/api/articoli.php?id=2', [
+        $response = self::$adminClient->put('/api/articoli.php?id=2', [
             'json' => [
                 'csrf_token' => self::$csrfToken,
                 'attivo' => 0,
                 'force' => true,
             ],
         ]);
+        self::extractCsrf($response);
 
         $file = $this->downloadExcel();
         $spreadsheet = IOFactory::load($file);
@@ -225,12 +245,13 @@ class ExportTest extends ApiTestCase
         $this->assertTrue($deactivatedHasGrey, 'Deactivated article should have grey background');
 
         // Reactivate
-        self::$adminClient->put('/api/articoli.php?id=2', [
+        $response = self::$adminClient->put('/api/articoli.php?id=2', [
             'json' => [
                 'csrf_token' => self::$csrfToken,
                 'attivo' => 1,
             ],
         ]);
+        self::extractCsrf($response);
 
         unlink($file);
     }

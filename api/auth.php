@@ -13,6 +13,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
 
 // Session configuration
 $isTest = getenv('APP_ENV') === 'test';
@@ -101,6 +102,11 @@ if ($method === 'POST') {
     }
 
     if ($action === 'logout') {
+        if (csrf_validate() === false) {
+            http_response_code(403);
+            echo json_encode(['error' => 'CSRF token mancante o non valido']);
+            exit;
+        }
         try {
             $auth->logOut();
         } catch (\Delight\Auth\NotLoggedInException $e) {

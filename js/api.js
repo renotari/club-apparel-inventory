@@ -21,6 +21,16 @@ const API = {
         return resp.json();
     },
 
+    _updateCsrfToken(responseData, response) {
+        // Prefer header (always present on mutating requests), fallback to body
+        const headerToken = response && response.headers.get('X-CSRF-Token');
+        if (headerToken) {
+            this.csrfToken = headerToken;
+        } else if (responseData && responseData.csrf_token) {
+            this.csrfToken = responseData.csrf_token;
+        }
+    },
+
     async post(url, data) {
         data.csrf_token = this.csrfToken;
         const resp = await this._fetch(url, {
@@ -28,7 +38,9 @@ const API = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data),
         });
-        return { status: resp.status, data: await resp.json() };
+        const result = await resp.json();
+        this._updateCsrfToken(result, resp);
+        return { status: resp.status, data: result };
     },
 
     async put(url, data) {
@@ -38,7 +50,9 @@ const API = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data),
         });
-        return { status: resp.status, data: await resp.json() };
+        const result = await resp.json();
+        this._updateCsrfToken(result, resp);
+        return { status: resp.status, data: result };
     },
 
     async del(url, data = {}) {
@@ -48,7 +62,9 @@ const API = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data),
         });
-        return { status: resp.status, data: await resp.json() };
+        const result = await resp.json();
+        this._updateCsrfToken(result, resp);
+        return { status: resp.status, data: result };
     },
 
     async login(username, password) {
@@ -71,7 +87,7 @@ const API = {
         await fetch('/api/auth.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'logout' }),
+            body: JSON.stringify({ action: 'logout', csrf_token: this.csrfToken }),
         });
         this.csrfToken = '';
         this.userRole = '';
@@ -83,7 +99,7 @@ const API = {
         const resp = await fetch('/api/auth.php');
         if (!resp.ok) return null;
         const data = await resp.json();
-        if (data.logged_in) {
+        if (data.user_id) {
             this.csrfToken = data.csrf_token;
             this.userRole = data.role;
             this.userId = data.user_id;

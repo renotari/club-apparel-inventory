@@ -11,7 +11,11 @@ function csrf_generate(): string
     return $token;
 }
 
-function csrf_validate(): bool
+/**
+ * Validate CSRF token and rotate it on success.
+ * Returns the new token string on success, or false on failure.
+ */
+function csrf_validate(): string|false
 {
     // Read token from JSON body or X-CSRF-Token header
     $token = null;
@@ -27,5 +31,12 @@ function csrf_validate(): bool
         return false;
     }
 
-    return hash_equals($_SESSION['csrf_token'], $token);
+    if (!hash_equals($_SESSION['csrf_token'], $token)) {
+        return false;
+    }
+
+    // Rotate token after successful validation
+    $newToken = bin2hex(random_bytes(32));
+    $_SESSION['csrf_token'] = $newToken;
+    return $newToken;
 }

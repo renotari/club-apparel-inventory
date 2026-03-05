@@ -36,7 +36,8 @@ if ($method === 'GET') {
     }
     if ($socio) {
         $where[] = 't.socio LIKE :socio';
-        $params[':socio'] = "%$socio%";
+        $escapedSocio = str_replace(['%', '_'], ['\\%', '\\_'], $socio);
+        $params[':socio'] = "%$escapedSocio%";
     }
     if ($da) {
         $where[] = 't.data_movimento >= :da';
@@ -272,7 +273,7 @@ if ($method === 'POST') {
             "UPDATE giacenza SET quantita = quantita + :delta WHERE variante_id = :vid"
         );
 
-        foreach ($righe as $riga) {
+        foreach ($righe as $i => $riga) {
             $vid = (int)$riga['variante_id'];
             $qta = (int)$riga['quantita'];
             $tassaSociale = !empty($riga['tassa_sociale']) ? 1 : 0;
@@ -285,6 +286,19 @@ if ($method === 'POST') {
             $prezzoVendita = array_key_exists('prezzo_vendita', $riga)
                 ? $riga['prezzo_vendita']
                 : $info['prezzo_vendita'];
+
+            if ($prezzoAcquisto !== null && !is_numeric($prezzoAcquisto)) {
+                $pdo->rollBack();
+                http_response_code(422);
+                echo json_encode(['error' => 'Prezzo acquisto non valido alla riga ' . ($i + 1)]);
+                exit;
+            }
+            if ($prezzoVendita !== null && !is_numeric($prezzoVendita)) {
+                $pdo->rollBack();
+                http_response_code(422);
+                echo json_encode(['error' => 'Prezzo vendita non valido alla riga ' . ($i + 1)]);
+                exit;
+            }
 
             // tassa_sociale forces prezzo_vendita = 0
             if ($tassaSociale) {
@@ -311,13 +325,15 @@ if ($method === 'POST') {
         echo json_encode([
             'success' => true,
             'testata_id' => $testataId,
+            'csrf_token' => $newCsrfToken,
         ]);
         exit;
 
     } catch (\Exception $e) {
         $pdo->rollBack();
         http_response_code(500);
-        echo json_encode(['error' => 'Errore interno: ' . $e->getMessage()]);
+        error_log('movimenti.php: ' . $e->getMessage());
+        echo json_encode(['error' => 'Errore interno del server']);
         exit;
     }
 }
@@ -342,6 +358,13 @@ if ($method === 'PUT') {
     if (!$testata) {
         http_response_code(404);
         echo json_encode(['error' => 'Movimento non trovato']);
+        exit;
+    }
+
+    // Access control: only creator or admin can edit
+    if ((int)$testata['creato_da'] !== $currentUserId && !$auth->hasRole(\Delight\Auth\Role::ADMIN)) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Non autorizzato a modificare questo movimento']);
         exit;
     }
 
@@ -375,6 +398,24 @@ if ($method === 'PUT') {
                 $rigaId = (int)($rigaUpdate['id'] ?? 0);
                 if (!$rigaId) continue;
 
+                // Validate price fields
+                if (array_key_exists('prezzo_acquisto', $rigaUpdate)
+                    && $rigaUpdate['prezzo_acquisto'] !== null
+                    && !is_numeric($rigaUpdate['prezzo_acquisto'])) {
+                    $pdo->rollBack();
+                    http_response_code(422);
+                    echo json_encode(['error' => "Prezzo acquisto non valido per riga $rigaId"]);
+                    exit;
+                }
+                if (array_key_exists('prezzo_vendita', $rigaUpdate)
+                    && $rigaUpdate['prezzo_vendita'] !== null
+                    && !is_numeric($rigaUpdate['prezzo_vendita'])) {
+                    $pdo->rollBack();
+                    http_response_code(422);
+                    echo json_encode(['error' => "Prezzo vendita non valido per riga $rigaId"]);
+                    exit;
+                }
+
                 $rigaUpdates = [];
                 $rigaParams = [':id' => $rigaId, ':tid' => $id];
 
@@ -396,8 +437,8 @@ if ($method === 'PUT') {
                     $rigaParams[':pa'] = $rigaUpdate['prezzo_acquisto'];
                 }
 
-                if (!empty($rigaUpdates) && array_key_exists('tassa_sociale', $rigaUpdate) === false
-                    && array_key_exists('prezzo_vendita', $rigaUpdate)) {
+                if (array_key_exists('prezzo_vendita', $rigaUpdate)
+                    && !array_key_exists('tassa_sociale', $rigaUpdate)) {
                     $rigaUpdates[] = 'prezzo_vendita = :pv';
                     $rigaParams[':pv'] = $rigaUpdate['prezzo_vendita'];
                 }
@@ -411,13 +452,14 @@ if ($method === 'PUT') {
         }
 
         $pdo->commit();
-        echo json_encode(['success' => true]);
+        echo json_encode(['success' => true, 'csrf_token' => $newCsrfToken]);
         exit;
 
     } catch (\Exception $e) {
         $pdo->rollBack();
         http_response_code(500);
-        echo json_encode(['error' => 'Errore interno: ' . $e->getMessage()]);
+        error_log('movimenti.php: ' . $e->getMessage());
+        echo json_encode(['error' => 'Errore interno del server']);
         exit;
     }
 }
@@ -446,6 +488,14 @@ if ($method === 'DELETE') {
             $pdo->rollBack();
             http_response_code(404);
             echo json_encode(['error' => 'Movimento non trovato']);
+            exit;
+        }
+
+        // Access control: only creator or admin can delete
+        if ((int)$testata['creato_da'] !== $currentUserId && !$auth->hasRole(\Delight\Auth\Role::ADMIN)) {
+            $pdo->rollBack();
+            http_response_code(403);
+            echo json_encode(['error' => 'Non autorizzato a eliminare questo movimento']);
             exit;
         }
 
@@ -515,13 +565,14 @@ if ($method === 'DELETE') {
         $pdo->prepare("DELETE FROM movimenti_testata WHERE id = ?")->execute([$id]);
 
         $pdo->commit();
-        echo json_encode(['success' => true]);
+        echo json_encode(['success' => true, 'csrf_token' => $newCsrfToken]);
         exit;
 
     } catch (\Exception $e) {
         $pdo->rollBack();
         http_response_code(500);
-        echo json_encode(['error' => 'Errore interno: ' . $e->getMessage()]);
+        error_log('movimenti.php: ' . $e->getMessage());
+        echo json_encode(['error' => 'Errore interno del server']);
         exit;
     }
 }
