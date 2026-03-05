@@ -1,0 +1,41 @@
+# Dependencies
+/vendor/
+/node_modules/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# PHP
+.phpunit.result.cache
+/coverage/
+
+# Playwright / E2E
+/test-results/
+/playwright-report/
+
+# Composer
+composer.phar
+
+# Docker (local overrides)
+docker-compose.override.yml
+
+# Local tools
+delete-nul-file.bat
+
+# Misc
+nul
+*.log
