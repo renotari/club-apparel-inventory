@@ -13,6 +13,8 @@
 *.swp
 *.swo
 *~
+.claude/ 
+*.stackdump
 
 # OS files
 Thumbs.db
